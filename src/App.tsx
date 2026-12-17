@@ -28,7 +28,7 @@ import {
 } from './constants';
 import { CustomCharacterData, SentenceBlank, ShopItem, ShopState } from './types';
 import { postToDrive, readScriptUrl, TEACHER_PASSWORD } from './utils/driveClient';
-import { buildStandaloneHtml5, exportStandaloneHtml5 } from './utils/htmlExporter';
+import { buildStandaloneHtml5 } from './utils/htmlExporter';
 import { blobToBase64, buildShopPdf, downloadBlob } from './utils/shopPdf';
 
 const STORAGE_KEY = 'my-shop.draft.v1';
@@ -58,6 +58,7 @@ export function App() {
   const [charModalOpen, setCharModalOpen] = useState(false);
   const [teacherOpen, setTeacherOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingHtml, setSavingHtml] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [saveError, setSaveError] = useState('');
   const [spinModalSlot, setSpinModalSlot] = useState<number | null>(null);
@@ -154,10 +155,12 @@ export function App() {
       const scriptUrl = readScriptUrl();
 
       if (!scriptUrl) {
+        // Interactive HTML5 is Drive-only; never write it to the device.
         downloadBlob(builtPdf.blob, builtPdf.filename);
-        downloadBlob(builtHtml.blob, builtHtml.filename);
         setState((prev) => ({ ...prev, locked: true, lastSave: 'download' }));
-        setSaveMessage(`Downloaded ${builtPdf.filename} and ${builtHtml.filename}!`);
+        setSaveMessage(
+          `Downloaded ${builtPdf.filename}. The interactive HTML5 was NOT saved (no Google Drive link set).`
+        );
         return;
       }
 
@@ -204,6 +207,41 @@ export function App() {
       setSaveMessage('');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveHtml5 = async () => {
+    if (savingHtml || !hasNameAndClass) return;
+    setSavingHtml(true);
+    setSaveError('');
+    setSaveMessage('Building your interactive HTML5 shop...');
+    try {
+      const scriptUrl = readScriptUrl();
+      if (!scriptUrl) {
+        setSaveError('No Google Drive link is set up, so the HTML5 file was not saved.');
+        setSaveMessage('');
+        return;
+      }
+      const built = await buildStandaloneHtml5(state, glassCanvasRef.current);
+      setSaveMessage('Sending interactive HTML5 to Google Drive...');
+      const result = await postToDrive({
+        scriptUrl,
+        filename: built.filename,
+        pdfBase64: await blobToBase64(built.blob),
+        mimeType: 'text/html',
+        password: TEACHER_PASSWORD,
+      });
+      if (!result.ok) {
+        setSaveError(result.message);
+        setSaveMessage('');
+        return;
+      }
+      setSaveMessage(result.detail);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not create HTML5 file.');
+      setSaveMessage('');
+    } finally {
+      setSavingHtml(false);
     }
   };
 
@@ -679,12 +717,12 @@ export function App() {
 
             <button
               type="button"
-              disabled={!hasNameAndClass}
-              onClick={() => void exportStandaloneHtml5(state, glassCanvasRef.current)}
+              disabled={!hasNameAndClass || savingHtml}
+              onClick={() => void handleSaveHtml5()}
               className="retro-btn mt-2.5 w-full rounded-xl bg-[#ffd93d] py-2.5 text-sm font-extrabold text-[#2b211c] flex items-center justify-center gap-2"
             >
               <Download className="h-4 w-4" />
-              Save Interactive HTML5 (Shop + 3D Spin)
+              {savingHtml ? 'Sending to Drive...' : 'Save Interactive HTML5 to Google Drive'}
             </button>
             {saveError && (
               <div className="mt-2.5 rounded-xl border-2 border-[#e11d48]/40 bg-[#ffe4e6] px-3 py-2 text-center text-sm font-bold text-[#9f1239]">
