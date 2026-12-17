@@ -91,7 +91,7 @@ const BlankControl: React.FC<BlankControlProps> = ({
         <div
           role="listbox"
           aria-label="Select a colour"
-          className="absolute left-0 top-full z-40 mt-1.5 w-60 rounded-2xl border-3 border-[#2b211c] bg-[#fffaf0] p-2 shadow-xl"
+          className="absolute left-0 bottom-full z-40 mb-1.5 w-60 rounded-2xl border-3 border-[#2b211c] bg-[#fffaf0] p-2 shadow-xl"
         >
           <p className="mb-1.5 px-1 text-xs font-extrabold uppercase tracking-wide text-[#6b5a4e]">
             Pick a colour
