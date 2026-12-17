@@ -28,7 +28,7 @@ import {
 } from './constants';
 import { CustomCharacterData, SentenceBlank, ShopItem, ShopState } from './types';
 import { postToDrive, readScriptUrl, TEACHER_PASSWORD } from './utils/driveClient';
-import { exportStandaloneHtml5 } from './utils/htmlExporter';
+import { buildStandaloneHtml5, exportStandaloneHtml5 } from './utils/htmlExporter';
 import { blobToBase64, buildShopPdf, downloadBlob } from './utils/shopPdf';
 
 const STORAGE_KEY = 'my-shop.draft.v1';
@@ -147,33 +147,58 @@ export function App() {
     setSaveMessage('Creating your HQ Shop PDF...');
 
     try {
-      const built = await buildShopPdf(state, glassCanvasRef.current);
+      const [builtPdf, builtHtml] = await Promise.all([
+        buildShopPdf(state, glassCanvasRef.current),
+        buildStandaloneHtml5(state, glassCanvasRef.current),
+      ]);
       const scriptUrl = readScriptUrl();
 
       if (!scriptUrl) {
-        downloadBlob(built.blob, built.filename);
+        downloadBlob(builtPdf.blob, builtPdf.filename);
+        downloadBlob(builtHtml.blob, builtHtml.filename);
         setState((prev) => ({ ...prev, locked: true, lastSave: 'download' }));
-        setSaveMessage(`Downloaded ${built.filename}!`);
+        setSaveMessage(`Downloaded ${builtPdf.filename} and ${builtHtml.filename}!`);
         return;
       }
 
-      setSaveMessage('Sending to Google Drive...');
-      const pdfBase64 = await blobToBase64(built.blob);
-      const result = await postToDrive({
-        scriptUrl,
-        filename: built.filename,
-        pdfBase64,
-        password: TEACHER_PASSWORD,
-      });
+      setSaveMessage('Sending PDF & Interactive HTML5 to Google Drive...');
+      const [pdfBase64, htmlBase64] = await Promise.all([
+        blobToBase64(builtPdf.blob),
+        blobToBase64(builtHtml.blob),
+      ]);
 
-      if (!result.ok) {
-        setSaveError(result.message);
+      const [pdfResult, htmlResult] = await Promise.all([
+        postToDrive({
+          scriptUrl,
+          filename: builtPdf.filename,
+          pdfBase64,
+          mimeType: 'application/pdf',
+          password: TEACHER_PASSWORD,
+        }),
+        postToDrive({
+          scriptUrl,
+          filename: builtHtml.filename,
+          pdfBase64: htmlBase64,
+          mimeType: 'text/html',
+          password: TEACHER_PASSWORD,
+        }),
+      ]);
+
+      if (!pdfResult.ok) {
+        setSaveError(pdfResult.message);
+        setSaveMessage('');
+        return;
+      }
+      if (!htmlResult.ok) {
+        setSaveError(`PDF saved, but HTML5 failed: ${htmlResult.message}`);
         setSaveMessage('');
         return;
       }
 
       setState((prev) => ({ ...prev, locked: true, lastSave: 'drive' }));
-      setSaveMessage(result.detail);
+      setSaveMessage(
+        `Sent ${builtPdf.filename} and ${builtHtml.filename} to Google Drive!`
+      );
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Could not create PDF.');
       setSaveMessage('');

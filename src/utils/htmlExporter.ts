@@ -1,10 +1,10 @@
 import { ShopState } from '../types';
 import { buildPdfFilename, buildShopPosterCanvas, downloadBlob } from './shopPdf';
 
-export async function exportStandaloneHtml5(
+export async function buildStandaloneHtml5(
   state: ShopState,
   glassCanvas?: HTMLCanvasElement | null
-): Promise<string> {
+): Promise<{ blob: Blob; filename: string }> {
   const posterCanvas = await buildShopPosterCanvas(state, glassCanvas);
   const posterDataUrl = posterCanvas.toDataURL('image/png');
   const itemsJson = JSON.stringify(
@@ -280,6 +280,14 @@ export async function exportStandaloneHtml5(
 
   const filename = buildPdfFilename(state).replace(/\.pdf$/i, '.html');
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  return { blob, filename };
+}
+
+export async function exportStandaloneHtml5(
+  state: ShopState,
+  glassCanvas?: HTMLCanvasElement | null
+): Promise<string> {
+  const { blob, filename } = await buildStandaloneHtml5(state, glassCanvas);
   downloadBlob(blob, filename);
   return filename;
 }

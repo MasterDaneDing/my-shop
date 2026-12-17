@@ -25,6 +25,7 @@ export async function postToDrive(input: {
   scriptUrl: string;
   filename: string;
   pdfBase64?: string;
+  mimeType?: string;
   ping?: boolean;
   password: string;
 }): Promise<SaveResult> {
@@ -48,6 +49,7 @@ export async function postToDrive(input: {
         password: input.password,
         filename: input.filename,
         pdfBase64: input.pdfBase64 ?? '',
+        mimeType: input.mimeType ?? 'application/pdf',
         ping: Boolean(input.ping),
       }),
     });
@@ -111,9 +113,10 @@ function doPost(e) {
     var name = String(data.filename).replace(/[\\\\/]/g, '').slice(0, 180);
     var oldFiles = folder.getFilesByName(name);
     while (oldFiles.hasNext()) oldFiles.next().setTrashed(true);
+    var mime = data.mimeType ? String(data.mimeType) : 'application/pdf';
     var blob = Utilities.newBlob(
       Utilities.base64Decode(data.pdfBase64),
-      'application/pdf',
+      mime,
       name
     );
     var file = folder.createFile(blob);
